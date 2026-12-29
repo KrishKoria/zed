@@ -1,0 +1,56 @@
+name: fork_verify
+on:
+  push:
+    branches: ["ci/verify-68575"]
+permissions:
+  contents: read
+jobs:
+  tests:
+    if: github.repository == 'KrishKoria/zed'
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [red/split-diff-cursor-resync, fix-split-diff-cursor-resync]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: { CC: clang, CXX: clang++, CARGO_INCREMENTAL: "0", CARGO_PROFILE_DEV_DEBUG: "0" }
+    steps:
+    - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+      with: { ref: "${{ matrix.ref }}" }
+    - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc && df -h /
+    - run: mkdir -p ../.cargo && cp .cargo/ci-config.toml ../.cargo/config.toml
+    - run: ./script/linux
+    - name: New tests
+      run: cargo test -p editor --lib -- split::tests::test_cursor_resyncs_after_diff_change split::tests::test_diff_change_keeps_lhs_selection
+    - name: All split diff tests
+      if: always()
+      run: cargo test -p editor --lib split::tests::
+  clippy:
+    if: github.repository == 'KrishKoria/zed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: { CC: clang, CXX: clang++, CARGO_INCREMENTAL: "0", CARGO_PROFILE_DEV_DEBUG: "0" }
+    steps:
+    - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+      with: { ref: fix-split-diff-cursor-resync }
+    - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+    - run: ./script/linux
+    - run: ./script/clippy -p editor
+  windows-app:
+    if: github.repository == 'KrishKoria/zed'
+    runs-on: windows-2022
+    timeout-minutes: 300
+    env: { CARGO_INCREMENTAL: "0", CARGO_PROFILE_DEV_DEBUG: "0" }
+    steps:
+    - run: git config --global core.longpaths true
+    - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+      with: { ref: fix-split-diff-cursor-resync }
+    - run: cargo build -p zed
+    - run: Get-ChildItem target/debug -File | Select-Object Name, Length
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: zed-windows-68575
+        retention-days: 7
+        path: |
+          target/debug/*.exe
+          target/debug/*.dll
